@@ -12,6 +12,7 @@ namespace Forge {
 
         virtual void OnCreate() {}
         virtual void OnUpdate(float dt) {}
+        virtual void OnGUI() {}
         virtual void OnDestroy() {}
 
         void Bind(Entity* entity, Scene* scene, Camera* camera) {

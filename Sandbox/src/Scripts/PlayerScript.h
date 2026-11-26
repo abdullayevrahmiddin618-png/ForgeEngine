@@ -34,7 +34,11 @@ public:
         }
 
         // Jump (Space) when nearly grounded
-        bool grounded = std::abs(m_Entity->Velocity.y) < 0.08f;
+        float halfH = std::abs(m_Entity->TransformData.Scale.y) * 0.5f;
+        auto groundHit = m_Scene
+            ? Forge::PhysicsQuery::Raycast(*m_Scene, m_Entity->TransformData.Position, { 0.0f, -1.0f, 0.0f }, halfH + 0.12f, m_Entity)
+            : Forge::RaycastHit{};
+        bool grounded = groundHit.Hit;
         if (grounded && ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
             m_Entity->Velocity.y = JumpForce;
         }

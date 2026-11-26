@@ -14,3 +14,4 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 # Loyiha modullari
 add_subdirectory(Engine)
 add_subdirectory(Sandbox)
+add_subdirectory(Runtime)

@@ -49,6 +49,11 @@ namespace Forge {
             uniform sampler2D u_ShadowMap;
             uniform int u_UseTexture;
             uniform int u_EnableShadows;
+            uniform int u_PointLightCount;
+            uniform vec3 u_PointLightPos[8];
+            uniform vec3 u_PointLightColor[8];
+            uniform float u_PointLightIntensity[8];
+            uniform float u_PointLightRange[8];
 
             out vec4 FragColor;
 
@@ -92,6 +97,21 @@ namespace Forge {
                 }
 
                 vec3 lighting = ambient + (1.0 - shadow) * (diffuse + specular);
+
+                for (int i = 0; i < u_PointLightCount; ++i) {
+                    vec3 toLight = u_PointLightPos[i] - v_FragPos;
+                    float dist = length(toLight);
+                    if (dist < u_PointLightRange[i]) {
+                        vec3 pDir = toLight / max(dist, 0.0001);
+                        float att = 1.0 - (dist / u_PointLightRange[i]);
+                        att = att * att * u_PointLightIntensity[i];
+
+                        float pDiff = max(dot(norm, pDir), 0.0);
+                        vec3 pRefl = reflect(-pDir, norm);
+                        float pSpec = pow(max(dot(viewDir, pRefl), 0.0), 32.0);
+                        lighting += (pDiff + u_SpecularStrength * pSpec) * u_PointLightColor[i] * att;
+                    }
+                }
                 FragColor = vec4(lighting * baseColor, 1.0);
             }
         )";
@@ -184,7 +204,7 @@ namespace Forge {
 
             for (const auto& entity : scene.GetEntities()) {
                 if (!entity.Visible) continue;
-                m_ShadowShader->SetMat4("u_Model", entity.TransformData.GetModelMatrix());
+                m_ShadowShader->SetMat4("u_Model", scene.GetWorldMatrix(entity));
                 Renderer::Draw(GetEntityMesh(entity), *m_ShadowShader);
             }
 
@@ -208,6 +228,18 @@ namespace Forge {
         m_Shader->SetInt("u_ShadowMap", 1);
         m_Shader->SetInt("u_EnableShadows", settings.EnableShadows ? 1 : 0);
 
+        int pCount = 0;
+        for (const auto& e : scene.GetEntities()) {
+            if (!e.Visible || !e.IsPointLight || pCount >= 8) continue;
+            std::string idx = std::to_string(pCount);
+            m_Shader->SetVec3("u_PointLightPos[" + idx + "]", e.TransformData.Position);
+            m_Shader->SetVec3("u_PointLightColor[" + idx + "]", e.LightColor);
+            m_Shader->SetFloat("u_PointLightIntensity[" + idx + "]", e.LightIntensity);
+            m_Shader->SetFloat("u_PointLightRange[" + idx + "]", e.LightRange);
+            ++pCount;
+        }
+        m_Shader->SetInt("u_PointLightCount", pCount);
+
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, m_ShadowMap);
 
@@ -223,7 +255,7 @@ namespace Forge {
                 m_Shader->SetInt("u_UseTexture", settings.UseTexture ? 1 : 0);
             }
 
-            m_Shader->SetMat4("u_Model", entity.TransformData.GetModelMatrix());
+            m_Shader->SetMat4("u_Model", scene.GetWorldMatrix(entity));
             m_Shader->SetVec3("u_ObjectColor", entity.Color);
             Renderer::Draw(GetEntityMesh(entity), *m_Shader);
         }

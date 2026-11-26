@@ -26,3 +26,5 @@
 #include "Forge/Scene/Entity.h"
 #include "Forge/Scene/Scene.h"
 #include "Forge/Physics/PhysicsWorld.h"
+#include "Forge/Physics/PhysicsQuery.h"
+#include "Forge/UI/UICanvas.h"

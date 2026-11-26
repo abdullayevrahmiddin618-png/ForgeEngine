@@ -19,6 +19,7 @@ namespace Forge {
         void Unbind() const;
 
         uint32_t GetWidth() const { return m_Width; }
+        uint32_t GetRendererID() const { return m_RendererID; }
         uint32_t GetHeight() const { return m_Height; }
 
         static std::unique_ptr<Texture> CreateCheckerboard(uint32_t size = 256, uint32_t tileSize = 32);

@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <algorithm>
 #include "EditorApp.h"
 #include "Scripts/PlayerScript.h"
 #include <filesystem>
@@ -71,14 +73,23 @@ void EditorApp::OnUpdate(float dt) {
         }
     }
 
-    // Run C++ Scripts + Physics in Play mode
+    // Run C++ Scripts + Fixed 60Hz Physics in Play mode
     if (m_State.IsPlaying && !m_State.IsPaused) {
+        static float physicsAcc = 0.0f;
+        constexpr float fixedDt = 1.0f / 60.0f;
+        float clampedDt = std::min(dt, 0.1f);
+
         for (auto& entity : m_Scene.GetEntities()) {
             if (entity.ScriptInstance) {
-                entity.ScriptInstance->OnUpdate(dt);
+                entity.ScriptInstance->OnUpdate(clampedDt);
             }
         }
-        Forge::PhysicsWorld::Step(m_Scene, dt);
+
+        physicsAcc += clampedDt;
+        while (physicsAcc >= fixedDt) {
+            Forge::PhysicsWorld::Step(m_Scene, fixedDt);
+            physicsAcc -= fixedDt;
+        }
     }
 
     m_Framebuffer->Bind();
@@ -160,6 +171,18 @@ void EditorApp::OnImGuiRender() {
         if (m_State.SelectedIndex >= 0 && m_State.SelectedIndex < static_cast<int>(entities.size())) {
             const auto& pos = entities[m_State.SelectedIndex].TransformData.Position;
             m_Camera.SetPosition(pos - m_Camera.GetFront() * 4.5f);
+        }
+    };
+    cb.OnLaunchGame = [this]() {
+        SceneSerializer::Save("scene.forge", m_Scene, m_State.World);
+        if (std::filesystem::exists("build/bin/Game.exe")) {
+            std::system("start \"\" \"build\\bin\\Game.exe\"");
+            EditorUI::PushLog(m_State, "[LAUNCH] Saved scene and started Game.exe.");
+        } else if (std::filesystem::exists("Game.exe")) {
+            std::system("start \"\" \"Game.exe\"");
+            EditorUI::PushLog(m_State, "[LAUNCH] Saved scene and started Game.exe.");
+        } else {
+            EditorUI::PushLog(m_State, "[ERROR] Game.exe not found. Build the project first.");
         }
     };
     cb.OnExit = [this]() { Close(); };

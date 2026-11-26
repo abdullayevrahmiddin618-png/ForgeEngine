@@ -196,7 +196,7 @@ void EditorUI::Render(Forge::Scene& scene, const Forge::Camera& camera, EditorSt
 
         ImGui::PushStyleColor(ImGuiCol_Button, (state.IsPlaying && !state.IsPaused)
             ? ImVec4(0.14f, 0.58f, 0.30f, 1.0f) : ImVec4(0.16f, 0.20f, 0.25f, 1.0f));
-        if (ImGui::Button("Play", ImVec2(70, 24))) cb.OnPlay();
+        if (ImGui::Button("Play", ImVec2(70, 24))) if (cb.OnLaunchGame) cb.OnLaunchGame();
         ImGui::PopStyleColor();
 
         ImGui::SameLine();
@@ -231,16 +231,81 @@ void EditorUI::Render(Forge::Scene& scene, const Forge::Camera& camera, EditorSt
         ImGui::InputTextWithHint("##Filter", "Search entities...", m_SearchBuf, sizeof(m_SearchBuf));
         ImGui::Separator();
 
+        scene.SyncNextId();
         auto& entities = scene.GetEntities();
-        for (int i = 0; i < static_cast<int>(entities.size()); ++i) {
-            if (!MatchesFilter(entities[i].Name, m_SearchBuf)) continue;
-            ImGui::PushID(i);
-            ImGui::Checkbox("##v", &entities[i].Visible);
-            ImGui::SameLine();
-            if (ImGui::Selectable(entities[i].Name.c_str(), state.SelectedIndex == i)) {
-                state.SelectedIndex = i;
+
+        auto hasChildren = [&](uint32_t id) {
+            for (const auto& item : entities) {
+                if (item.ParentId == id) return true;
             }
-            ImGui::PopID();
+            return false;
+        };
+
+        auto drawNode = [&](auto& self, int idx) -> void {
+            auto& ent = entities[idx];
+            bool childExists = hasChildren(ent.Id);
+            bool matches = MatchesFilter(ent.Name, m_SearchBuf);
+
+            if (matches) {
+                ImGui::PushID(static_cast<int>(ent.Id));
+                ImGui::Checkbox("##v", &ent.Visible);
+                ImGui::SameLine();
+
+                ImGuiTreeNodeFlags nodeFlags = ImGuiTreeNodeFlags_OpenOnArrow;
+                if (state.SelectedIndex == idx) nodeFlags |= ImGuiTreeNodeFlags_Selected;
+                if (!childExists) nodeFlags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+
+                ImGui::SameLine();
+                if (ImGui::SmallButton("+")) {
+                    ImGui::OpenPopup("AddChildPopup");
+                }
+                ImGui::SameLine();
+
+                bool opened = ImGui::TreeNodeEx(ent.Name.c_str(), nodeFlags);
+                if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+                    state.SelectedIndex = idx;
+                }
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                    ImGui::OpenPopup("AddChildPopup");
+                }
+                if (ImGui::BeginPopup("AddChildPopup")) {
+                    uint32_t parentId = ent.Id;
+                    auto addChild = [&](const char* label, Forge::MeshType shape) {
+                        auto& ch = scene.CreateEntity(label, parentId);
+                        ch.Shape = shape;
+                        ch.TransformData.Position = { 0.0f, 1.0f, 0.0f };
+                        ch.TransformData.Scale    = { 0.6f, 0.6f, 0.6f };
+                        state.SelectedIndex = static_cast<int>(scene.GetEntities().size()) - 1;
+                        PushLog(state, std::string("[NODE] Added child ") + label + " -> " + ent.Name);
+                    };
+                    if (ImGui::MenuItem("+ Child Cube"))    addChild("Cube", Forge::MeshType::Cube);
+                    if (ImGui::MenuItem("+ Child Sphere"))  addChild("Sphere", Forge::MeshType::Sphere);
+                    if (ImGui::MenuItem("+ Child Pyramid")) addChild("Pyramid", Forge::MeshType::Pyramid);
+                    ImGui::EndPopup();
+                }
+
+                if (childExists && opened) {
+                    for (int c = 0; c < static_cast<int>(entities.size()); ++c) {
+                        if (entities[c].ParentId == ent.Id) {
+                            self(self, c);
+                        }
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            } else if (childExists) {
+                for (int c = 0; c < static_cast<int>(entities.size()); ++c) {
+                    if (entities[c].ParentId == ent.Id) {
+                        self(self, c);
+                    }
+                }
+            }
+        };
+
+        for (int i = 0; i < static_cast<int>(entities.size()); ++i) {
+            if (entities[i].ParentId == 0) {
+                drawNode(drawNode, i);
+            }
         }
     }
     ImGui::End();
@@ -313,6 +378,7 @@ void EditorUI::Render(Forge::Scene& scene, const Forge::Camera& camera, EditorSt
                 ImGui::Checkbox("Enable Physics", &e.PhysicsEnabled);
                 if (e.PhysicsEnabled) {
                     ImGui::Checkbox("Static Body", &e.IsStatic);
+                    ImGui::Checkbox("Is Trigger", &e.IsTrigger);
                     if (!e.IsStatic) {
                         ImGui::SliderFloat("Bounciness", &e.Bounciness, 0.0f, 0.95f);
                     }
@@ -334,6 +400,15 @@ void EditorUI::Render(Forge::Scene& scene, const Forge::Camera& camera, EditorSt
                         }
                     }
                     ImGui::EndCombo();
+                }
+            }
+
+            if (ImGui::CollapsingHeader("Point Light")) {
+                ImGui::Checkbox("Enable Point Light", &e.IsPointLight);
+                if (e.IsPointLight) {
+                    ImGui::ColorEdit3("Light Color", &e.LightColor.x);
+                    ImGui::SliderFloat("Intensity", &e.LightIntensity, 0.1f, 10.0f);
+                    ImGui::SliderFloat("Range", &e.LightRange, 1.0f, 50.0f);
                 }
             }
 

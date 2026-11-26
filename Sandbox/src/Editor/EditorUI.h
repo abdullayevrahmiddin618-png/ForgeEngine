@@ -30,6 +30,7 @@ struct EditorCallbacks {
     std::function<void()> OnPlay;
     std::function<void()> OnPause;
     std::function<void()> OnStop;
+    std::function<void()> OnLaunchGame;
     std::function<void()> OnResetCamera;
     std::function<void()> OnFocusEntity;
     std::function<void()> OnExit;
